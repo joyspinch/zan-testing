@@ -1,0 +1,22 @@
+{
+  "fixture_parametrize": {
+    "arc": true,
+    "out": "tests/conformance/fixture_parametrize.out",
+    "src": "tests/conformance/fixture_parametrize.zan"
+  },
+  "test_fixtures": {
+    "arc": true,
+    "out": "tests/conformance/test_fixtures.out",
+    "src": "tests/conformance/test_fixtures.zan"
+  },
+  "test_mocks": {
+    "arc": true,
+    "out": "tests/conformance/test_mocks.out",
+    "src": "tests/conformance/test_mocks.zan"
+  },
+  "test_runner": {
+    "arc": true,
+    "out": "tests/conformance/test_runner.out",
+    "src": "tests/conformance/test_runner.zan"
+  }
+}
