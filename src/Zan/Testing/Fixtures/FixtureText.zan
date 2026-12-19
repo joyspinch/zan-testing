@@ -52,10 +52,9 @@ public class FixtureText {
         string first = FixtureText.FirstNameAt(this.rng.NextInt(0, 20));
         int ll = last.Length;
         int fl = first.Length;
-        nint bp = (nint)this.scratch;
-        NativeMemory.Copy(bp, (nint)last, ll);
-        NativeMemory.Copy(bp + (nint)ll, (nint)first, fl);
-        return NativeMemory.GetString(bp, 0, ll + fl);
+        Buffer.CopyString(last, 0, this.scratch, 0, ll);
+        Buffer.CopyString(first, 0, this.scratch, ll, fl);
+        return Buffer.GetString(this.scratch, 0, ll + fl);
     }
 
     // 登录名（小写字母与数字，5..12 位）。
@@ -95,8 +94,7 @@ public class FixtureText {
 
     // 邮箱（`名.姓@域名` 形态）。
     public string Email() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 40);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 40);
         int di = FixtureText.WriteAlnum(buf, 0, this.rng, 5, 12);
         buf[di] = 64;
         di = FixtureText.WriteAlnum(buf, di + 1, this.rng, 4, 10);
@@ -104,35 +102,33 @@ public class FixtureText {
         di = di + 1;
         string tld = FixtureText.TldAt(this.rng.NextInt(0, 6));
         int tl = tld.Length;
-        NativeMemory.Copy(bp + (nint)di, (nint)tld, tl);
-        return NativeMemory.GetString(bp, 0, di + tl);
+        Buffer.CopyString(tld, 0, this.scratch, di, tl);
+        return Buffer.GetString(this.scratch, 0, di + tl);
     }
 
     // 域名（`词.后缀` 形态）。
     public string Domain() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 24);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 24);
         int di = FixtureText.WriteAlnum(buf, 0, this.rng, 4, 10);
         buf[di] = 46;
         di = di + 1;
         string tld = FixtureText.TldAt(this.rng.NextInt(0, 6));
         int tl = tld.Length;
-        NativeMemory.Copy(bp + (nint)di, (nint)tld, tl);
-        return NativeMemory.GetString(bp, 0, di + tl);
+        Buffer.CopyString(tld, 0, this.scratch, di, tl);
+        return Buffer.GetString(this.scratch, 0, di + tl);
     }
 
     // URL（https）。
     public string Url() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 64);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 64);
         RandomExt r = this.rng;
-        NativeMemory.Copy(bp, (nint)"https://", 8);
+        Buffer.CopyString("https://", 0, this.scratch, 0, 8);
         int di = FixtureText.WriteAlnum(buf, 8, r, 4, 10);
         buf[di] = 46;
         di = di + 1;
         string tld = FixtureText.TldAt(r.NextInt(0, 6));
         int tl = tld.Length;
-        NativeMemory.Copy(bp + (nint)di, (nint)tld, tl);
+        Buffer.CopyString(tld, 0, this.scratch, di, tl);
         di = di + tl;
         buf[di] = 47;
         di = di + 1;
@@ -141,18 +137,17 @@ public class FixtureText {
             if (i > 0) { buf[di] = 45; di = di + 1; }
             string w = FixtureText.WordAt(r.NextInt(0, 20));
             int wl = w.Length;
-            NativeMemory.Copy(bp + (nint)di, (nint)w, wl);
+            Buffer.CopyString(w, 0, this.scratch, di, wl);
             di = di + wl;
         }
-        return NativeMemory.GetString(bp, 0, di);
+        return Buffer.GetString(this.scratch, 0, di);
     }
 
     // 国际电话号码（保留测试号段 + 假号）。
     public string PhoneNumber() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 15);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 15);
         RandomExt r = this.rng;
-        NativeMemory.Copy(bp, (nint)"+1-555-", 7);
+        Buffer.CopyString("+1-555-", 0, this.scratch, 0, 7);
         buf[7] = (byte)(48 + r.NextInt(0, 10));
         buf[8] = (byte)(48 + r.NextInt(0, 10));
         buf[9] = (byte)(48 + r.NextInt(0, 10));
@@ -161,7 +156,7 @@ public class FixtureText {
         buf[12] = (byte)(48 + r.NextInt(0, 10));
         buf[13] = (byte)(48 + r.NextInt(0, 10));
         buf[14] = (byte)(48 + r.NextInt(0, 10));
-        return NativeMemory.GetString(bp, 0, 15);
+        return Buffer.GetString(this.scratch, 0, 15);
     }
 
     // 街道地址。
@@ -169,17 +164,16 @@ public class FixtureText {
         int num = this.rng.NextInt(1, 999);
         string street = FixtureText.StreetAt(this.rng.NextInt(0, 10));
         int sl = street.Length;
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 20);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 20);
         int di = FixtureText.WriteIntSmall(buf, 0, num);
         buf[di] = 32;
         di = di + 1;
-        NativeMemory.Copy(bp + (nint)di, (nint)street, sl);
+        Buffer.CopyString(street, 0, this.scratch, di, sl);
         di = di + sl;
         buf[di] = 32;
         buf[di + 1] = 83;
         buf[di + 2] = 116;
-        return NativeMemory.GetString(bp, 0, di + 3);
+        return Buffer.GetString(this.scratch, 0, di + 3);
     }
 
     // 城市。
@@ -203,30 +197,28 @@ public class FixtureText {
         string s = FixtureText.CompanySuffixAt(this.rng.NextInt(0, 6));
         int wl = w.Length;
         int sl = s.Length;
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, wl + 1 + sl);
-        NativeMemory.Copy(bp, (nint)w, wl);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, wl + 1 + sl);
+        Buffer.CopyString(w, 0, this.scratch, 0, wl);
         buf[wl] = 32;
-        NativeMemory.Copy(bp + (nint)(wl + 1), (nint)s, sl);
-        return NativeMemory.GetString(bp, 0, wl + 1 + sl);
+        Buffer.CopyString(s, 0, this.scratch, wl + 1, sl);
+        return Buffer.GetString(this.scratch, 0, wl + 1 + sl);
     }
 
     // 一个句子（3..12 个词，带句号）。
     public string Sentence() {
         RandomExt r = this.rng;
         int count = r.NextInt(3, 13);
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 100);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 100);
         int di = 0;
         for (int i = 0; i < count; i = i + 1) {
             if (i > 0) { buf[di] = 32; di = di + 1; }
             string w = FixtureText.WordAt(r.NextInt(0, 20));
             int wl = w.Length;
-            NativeMemory.Copy(bp + (nint)di, (nint)w, wl);
+            Buffer.CopyString(w, 0, this.scratch, di, wl);
             di = di + wl;
         }
         buf[di] = 46;
-        return NativeMemory.GetString(bp, 0, di + 1);
+        return Buffer.GetString(this.scratch, 0, di + 1);
     }
 
     // 一段话（若干句子）。
@@ -239,8 +231,7 @@ public class FixtureText {
         }
         int need = (int)needL;
         this.EnsureScratch(need);
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, need);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, need);
         RandomExt r = this.rng;
         int di = 0;
         for (int s = 0; s < sentences; s = s + 1) {
@@ -250,13 +241,13 @@ public class FixtureText {
                 if (i > 0) { buf[di] = 32; di = di + 1; }
                 string w = FixtureText.WordAt(r.NextInt(0, 20));
                 int wl = w.Length;
-                NativeMemory.Copy(bp + (nint)di, (nint)w, wl);
+                Buffer.CopyString(w, 0, this.scratch, di, wl);
                 di = di + wl;
             }
             buf[di] = 46;
             di = di + 1;
         }
-        return NativeMemory.GetString(bp, 0, di);
+        return Buffer.GetString(this.scratch, 0, di);
     }
 
     // 若干个词（空格分隔）。
@@ -269,48 +260,45 @@ public class FixtureText {
         }
         int need = (int)needL;
         this.EnsureScratch(need);
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, need);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, need);
         RandomExt r = this.rng;
         int di = 0;
         for (int i = 0; i < count; i = i + 1) {
             if (i > 0) { buf[di] = 32; di = di + 1; }
             string w = FixtureText.WordAt(r.NextInt(0, 20));
             int wl = w.Length;
-            NativeMemory.Copy(bp + (nint)di, (nint)w, wl);
+            Buffer.CopyString(w, 0, this.scratch, di, wl);
             di = di + wl;
         }
-        return NativeMemory.GetString(bp, 0, di);
+        return Buffer.GetString(this.scratch, 0, di);
     }
 
     // URL 友好的短标识（kebab-case）。
     public string Slug() {
         RandomExt r = this.rng;
         int count = r.NextInt(2, 5);
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 36);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 36);
         int di = 0;
         for (int i = 0; i < count; i = i + 1) {
             if (i > 0) { buf[di] = 45; di = di + 1; }
             string w = FixtureText.WordAt(r.NextInt(0, 20));
             int wl = w.Length;
-            NativeMemory.Copy(bp + (nint)di, (nint)w, wl);
+            Buffer.CopyString(w, 0, this.scratch, di, wl);
             di = di + wl;
         }
-        return NativeMemory.GetString(bp, 0, di);
+        return Buffer.GetString(this.scratch, 0, di);
     }
 
     // 十六进制颜色（`#rrggbb`）。
     public string ColorHex() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 7);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 7);
         RandomExt r = this.rng;
         buf[0] = 35;
         for (int i = 1; i < 7; i = i + 1) {
             int v = r.NextInt(0, 16);
             buf[i] = (byte)(v < 10 ? 48 + v : 87 + v);
         }
-        return NativeMemory.GetString(bp, 0, 7);
+        return Buffer.GetString(this.scratch, 0, 7);
     }
 
     // 语义化版本号（`1.2.3`）。
@@ -318,14 +306,13 @@ public class FixtureText {
         int a = this.rng.NextInt(0, 5);
         int b = this.rng.NextInt(0, 20);
         int c = this.rng.NextInt(0, 30);
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 8);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 8);
         buf[0] = (byte)(48 + a);
         buf[1] = 46;
         int di = FixtureText.WriteIntSmall(buf, 2, b);
         buf[di] = 46;
         di = FixtureText.WriteIntSmall(buf, di + 1, c);
-        return NativeMemory.GetString(bp, 0, di);
+        return Buffer.GetString(this.scratch, 0, di);
     }
 
     // 信用卡号（**保留的测试卡号段**，不生成可真实扣款的号）。
@@ -333,14 +320,13 @@ public class FixtureText {
     // 4242 开头是支付网关公开的测试卡号段；这里再拼 12 位随机数字，够跑
     // Luhn 校验与长度校验，但不会撞上真实卡号。
     public string CreditCardNumber() {
-        nint bp = (nint)this.scratch;
-        Span<byte> buf = new Span<byte>(bp, 16);
+        Span<byte> buf = new Span<byte>((nint)this.scratch, 16);
         RandomExt r = this.rng;
         buf[0] = 52; buf[1] = 50; buf[2] = 52; buf[3] = 50;
         for (int i = 4; i < 16; i = i + 1) {
             buf[i] = (byte)(48 + r.NextInt(0, 10));
         }
-        return NativeMemory.GetString(bp, 0, 16);
+        return Buffer.GetString(this.scratch, 0, 16);
     }
 
     // 零堆分配静态字面量分发（无 static string[] 退出残余，零 GC/ARC 分配）。

@@ -200,7 +200,7 @@ public class FixtureRandom {
             outBuf[di + 1] = (byte)(lo < 10 ? 48 + lo : 87 + lo);
             di = di + 2;
         }
-        return NativeMemory.GetString(bp, 0, 36);
+        return Buffer.GetString(this.scratch, 0, 36);
     }
 
     // [minYear, maxYear] 之间的随机时刻（UTC）。
@@ -295,7 +295,7 @@ public class FixtureRandom {
         for (int i = 0; i < count; i = i + 1) {
             dst[i] = cs[r.NextInt(0, clen)];
         }
-        return NativeMemory.GetString(bp, 0, count);
+        return Buffer.GetString(this.scratch, 0, count);
     }
 
     // 可打印 ASCII 字符集。
