@@ -214,11 +214,11 @@ public class FixtureBuilder {
     // 已登记的键名。
     public List<string> Keys() {
         List<string> keys = new List<string>();
-        foreach (string k in this.strings.Keys) { keys.Add(k); }
-        foreach (string k in this.ints.Keys) { keys.Add(k); }
-        foreach (string k in this.doubles.Keys) { keys.Add(k); }
-        foreach (string k in this.bools.Keys) { keys.Add(k); }
-        foreach (string k in this.dateTimes.Keys) { keys.Add(k); }
+        foreach (string k in this.strings) { keys.Add(k); }
+        foreach (string k in this.ints) { keys.Add(k); }
+        foreach (string k in this.doubles) { keys.Add(k); }
+        foreach (string k in this.bools) { keys.Add(k); }
+        foreach (string k in this.dateTimes) { keys.Add(k); }
         return keys;
     }
 
