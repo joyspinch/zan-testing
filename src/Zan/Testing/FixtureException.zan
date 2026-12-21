@@ -1,10 +1,20 @@
 using System;
-using System.Collections.Generic;
+using Zan.Testing.Fixtures;
 
 namespace Zan.Testing;
 
+// 测试夹具与假数据生成统一异常（携带可选结构化错误码与出错键名）。
 public class FixtureException : Exception {
-    public FixtureException(string message) {
-        this.Message = message;
+    public FixtureError error;
+    public string key;
+
+    public FixtureException(string message) : base(message) {
+        this.error = FixtureError.InvalidArgument;
+        this.key = "";
+    }
+
+    public FixtureException(FixtureError error, string key, string message) : base(message) {
+        this.error = error;
+        this.key = key != null ? key : "";
     }
 }
