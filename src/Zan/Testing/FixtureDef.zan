@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zan.Testing;
 
-public class FixtureDef {
+internal class FixtureDef {
     public string name;
     public FixtureFactory factory;
     public FixtureTeardown teardown;
