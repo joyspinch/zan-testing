@@ -20,6 +20,7 @@ namespace Zan.Testing;
 //       FAIL <name>: <原因>    （异常/teardown 失败；断言失败行由 Assert 打）
 //       skip <name>: <原因>
 public class Test {
+    private static string stateLock = "Zan.Testing.Test.stateLock";
     public static int total = 0;
     public static int passed = 0;
     public static int failed = 0;
@@ -37,28 +38,40 @@ public class Test {
     // 清空全部状态（同一进程里多轮跑用）。模块作用域的 fixture 也在这一轮
     // 收尾——拆掉实例，但定义留着（下一轮会重新建）。
     public static void Reset() {
-        Test.total = 0;
-        Test.passed = 0;
-        Test.failed = 0;
-        Test.skipped = 0;
-        Test.group = "";
-        Test.setup = null;
-        Test.teardown = null;
-        Test.results.Clear();
+        lock (Test.stateLock) {
+            Test.total = 0;
+            Test.passed = 0;
+            Test.failed = 0;
+            Test.skipped = 0;
+            Test.group = "";
+            Test.setup = null;
+            Test.teardown = null;
+            Test.results.Clear();
+        }
         Fixture.Reset();
         Assert.Reset();
     }
 
-    public static void Group(string name) { Test.group = name == null ? "" : name; }
-    public static void EndGroup() { Test.group = ""; }
-    public static void Setup(TestBody body) { Test.setup = body; }
-    public static void Teardown(TestBody body) { Test.teardown = body; }
-    public static List<TestResult> Results() { return Test.results; }
+    public static void Group(string name) { lock (Test.stateLock) { Test.group = name == null ? "" : name; } }
+    public static void EndGroup() { lock (Test.stateLock) { Test.group = ""; } }
+    public static void Setup(TestBody body) { lock (Test.stateLock) { Test.setup = body; } }
+    public static void Teardown(TestBody body) { lock (Test.stateLock) { Test.teardown = body; } }
+    public static List<TestResult> Results() {
+        lock (Test.stateLock) {
+            List<TestResult> snap = new List<TestResult>(Test.results.Count);
+            for (int i = 0; i < Test.results.Count; i = i + 1) {
+                snap.Add(Test.results[i]);
+            }
+            return snap;
+        }
+    }
 
     public static void Skip(string name, string reason) {
         string full = Test.FullName(name);
-        Test.total = Test.total + 1;
-        Test.skipped = Test.skipped + 1;
+        lock (Test.stateLock) {
+            Test.total = Test.total + 1;
+            Test.skipped = Test.skipped + 1;
+        }
         Console.WriteLine("skip " + full + ": " + (reason == null ? "" : reason));
     }
 
@@ -69,14 +82,20 @@ public class Test {
 
     // 跑一个用例（名字已经是全名，参数化用例走这里）。
     private static void RunCase(string full, TestBody body) {
-        Test.total = Test.total + 1;
+        TestBody setupFn = null;
+        TestBody teardownFn = null;
+        lock (Test.stateLock) {
+            Test.total = Test.total + 1;
+            setupFn = Test.setup;
+            teardownFn = Test.teardown;
+        }
         long t0 = Stopwatch.GetMicroseconds();
         int before = Assert.Failures();
         string err = "";
         try {
             // autouse fixture 先建；建砸了也算这个用例的失败。
             Fixture.BeginTest(full);
-            if (Test.setup != null) { Test.setup(); }
+            if (setupFn != null) { setupFn(); }
             if (body == null) { err = "test body is null"; }
             else { body(); }
         } catch (Exception e) {
@@ -84,9 +103,9 @@ public class Test {
         } catch {
             err = "threw non-exception";
         }
-        if (Test.teardown != null) {
+        if (teardownFn != null) {
             try {
-                Test.teardown();
+                teardownFn();
             } catch (Exception e) {
                 if (err == "") { err = "teardown: " + ((e == null || e.Message == null) ? "threw" : e.Message); }
             } catch {
@@ -100,17 +119,26 @@ public class Test {
         long dt = Stopwatch.GetMicroseconds() - t0;
         bool ok = err == "" && Assert.Failures() == before;
         TestResult r = new TestResult(full, ok, err, dt);
-        Test.results.Add(r);
+        bool isVerbose = false;
+        long slowLimit = 0;
+        lock (Test.stateLock) {
+            Test.results.Add(r);
+            isVerbose = Test.verbose;
+            slowLimit = Test.slowUs;
+            if (ok) {
+                Test.passed = Test.passed + 1;
+            } else {
+                Test.failed = Test.failed + 1;
+            }
+        }
         if (ok) {
-            Test.passed = Test.passed + 1;
-            if (Test.verbose) {
+            if (isVerbose) {
                 string tail = "";
-                if (Test.slowUs > 0 && dt >= Test.slowUs) { tail = " (slow " + Convert.ToString(dt) + "us)"; }
+                if (slowLimit > 0 && dt >= slowLimit) { tail = " (slow " + Convert.ToString(dt) + "us)"; }
                 Console.WriteLine("ok " + full + tail);
             }
             return;
         }
-        Test.failed = Test.failed + 1;
         if (err != "") { Console.WriteLine("FAIL " + full + ": " + err); }
     }
 
@@ -206,10 +234,18 @@ public class Test {
 
     // 打印汇总行，返回失败数（0 = 全绿）。
     public static int Report() {
-        Console.WriteLine("tests: " + Convert.ToString(Test.passed) + " passed, "
-            + Convert.ToString(Test.failed) + " failed, "
-            + Convert.ToString(Test.skipped) + " skipped");
-        return Test.failed;
+        int p = 0;
+        int f = 0;
+        int s = 0;
+        lock (Test.stateLock) {
+            p = Test.passed;
+            f = Test.failed;
+            s = Test.skipped;
+        }
+        Console.WriteLine("tests: " + Convert.ToString(p) + " passed, "
+            + Convert.ToString(f) + " failed, "
+            + Convert.ToString(s) + " skipped");
+        return f;
     }
 
     // Report() + 以失败数为退出码结束进程。测试可执行文件的收尾就写这一句。
@@ -220,7 +256,9 @@ public class Test {
 
     private static string FullName(string name) {
         string n = name == null ? "" : name;
-        if (Test.group == null || Test.group == "") { return n; }
-        return Test.group + "." + n;
+        string g = "";
+        lock (Test.stateLock) { g = Test.group; }
+        if (g == null || g == "") { return n; }
+        return g + "." + n;
     }
 }

@@ -10,15 +10,23 @@ namespace Zan.Testing;
 //   FAIL <what>            —— 布尔断言失败
 //   FAIL <what>: expected <e>, got <a>   —— 等值/包含失败
 public class Assert {
+    private static string stateLock = "Zan.Testing.Assert.stateLock";
     // 全局失败计数（Test.Run 用它判定用例是否通过）。
     public static int failures = 0;
 
-    public static int Failures() { return Assert.failures; }
-    public static void Reset() { Assert.failures = 0; }
+    public static int Failures() {
+        lock (Assert.stateLock) { return Assert.failures; }
+    }
+
+    public static void Reset() {
+        lock (Assert.stateLock) { Assert.failures = 0; }
+    }
 
     // 失败即打一行并计数；调用方（各断言）只负责组织 message。
     public static void Fail(string what, string detail) {
-        Assert.failures = Assert.failures + 1;
+        lock (Assert.stateLock) {
+            Assert.failures = Assert.failures + 1;
+        }
         string w = what == null ? "" : what;
         string d = detail == null ? "" : detail;
         if (d == "") { Console.WriteLine("FAIL " + w); }

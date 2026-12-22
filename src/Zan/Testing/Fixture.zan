@@ -5,6 +5,7 @@ namespace Zan.Testing;
 
 // pytest 风格 fixture 注册表与生命周期（函数/模块作用域、显式依赖、autouse、逆序 teardown）。
 public class Fixture {
+    private static string stateLock = "Zan.Testing.Fixture.stateLock";
     static Dictionary<string, FixtureDef> defs = new Dictionary<string, FixtureDef>();
     static List<string> defOrder = new List<string>();
     static Dictionary<string, FixtureInstance> live = new Dictionary<string, FixtureInstance>();
@@ -26,39 +27,49 @@ public class Fixture {
 
     public static void RegisterModule<T>(string name, TypedFactory<T> factory) {
         Fixture.Register<T>(name, factory);
-        Fixture.Find(name).moduleScope = true;
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name).moduleScope = true;
+        }
     }
 
     public static void RegisterModuleUntyped(string name, FixtureFactory factory) {
         Fixture.RegisterUntyped(name, factory);
-        Fixture.Find(name).moduleScope = true;
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name).moduleScope = true;
+        }
     }
 
     private static void RegisterRaw(string name, string typeName, FixtureFactory factory) {
         if (name == null || name == "") { throw new FixtureException("fixture 名字不能为空"); }
         if (factory == null) { throw new FixtureException("fixture '" + name + "' 的工厂不能为空"); }
-        if (Fixture.defs.ContainsKey(name)) {
-            throw new FixtureException("fixture '" + name + "' 重复注册");
+        lock (Fixture.stateLock) {
+            if (Fixture.defs.ContainsKey(name)) {
+                throw new FixtureException("fixture '" + name + "' 重复注册");
+            }
+            FixtureDef def = new FixtureDef(name, factory);
+            def.typeName = typeName;
+            Fixture.defs.Add(name, def);
+            Fixture.defOrder.Add(name);
         }
-        FixtureDef def = new FixtureDef(name, factory);
-        def.typeName = typeName;
-        Fixture.defs.Add(name, def);
-        Fixture.defOrder.Add(name);
     }
 
     public static bool Autouse(string name) {
-        Fixture.Find(name).autouse = true;
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name).autouse = true;
+        }
         return true;
     }
 
     public static bool Depends(string name, List<string> deps) {
-        FixtureDef def = Fixture.Find(name);
-        if (deps == null) { return true; }
-        foreach (string dep in deps) {
-            if (dep == null || dep == "") {
-                throw new FixtureException("fixture '" + name + "' 的依赖名字不能为空");
+        lock (Fixture.stateLock) {
+            FixtureDef def = Fixture.FindLocked(name);
+            if (deps == null) { return true; }
+            foreach (string dep in deps) {
+                if (dep == null || dep == "") {
+                    throw new FixtureException("fixture '" + name + "' 的依赖名字不能为空");
+                }
+                def.deps.Add(dep);
             }
-            def.deps.Add(dep);
         }
         return true;
     }
@@ -67,12 +78,16 @@ public class Fixture {
         if (dep == null || dep == "") {
             throw new FixtureException("fixture '" + (name == null ? "" : name) + "' 的依赖名字不能为空");
         }
-        Fixture.Find(name).deps.Add(dep);
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name).deps.Add(dep);
+        }
         return true;
     }
 
     public static bool OnTeardown(string name, FixtureTeardown teardown) {
-        Fixture.Find(name).teardown = teardown;
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name).teardown = teardown;
+        }
         return true;
     }
 
@@ -81,10 +96,14 @@ public class Fixture {
         FixtureInstance inst = Fixture.Require(name);
         object raw = inst.value;
         string want = typeof(T).Name;
-        if (inst.def.typeName != "") {
-            if (inst.def.typeName != want) {
+        string declaredType = "";
+        lock (Fixture.stateLock) {
+            declaredType = inst.def.typeName;
+        }
+        if (declaredType != "") {
+            if (declaredType != want) {
                 throw new FixtureException("fixture '" + name + "' 是 "
-                    + inst.def.typeName + "，不是 " + want);
+                    + declaredType + "，不是 " + want);
             }
             return (T)raw;
         }
@@ -101,17 +120,37 @@ public class Fixture {
 
     public static bool Exists(string name) {
         if (name == null || name == "") { return false; }
-        return Fixture.defs.ContainsKey(name);
+        lock (Fixture.stateLock) {
+            return Fixture.defs.ContainsKey(name);
+        }
     }
-    public static int Created() { return Fixture.created; }
-    public static int Live() { return Fixture.live.Count; }
-    public static string CurrentTest() { return Fixture.currentTest; }
+
+    public static int Created() {
+        lock (Fixture.stateLock) { return Fixture.created; }
+    }
+
+    public static int Live() {
+        lock (Fixture.stateLock) { return Fixture.live.Count; }
+    }
+
+    public static string CurrentTest() {
+        lock (Fixture.stateLock) { return Fixture.currentTest; }
+    }
 
     public static void BeginTest(string testName) {
-        Fixture.currentTest = testName;
-        for (int i = 0; i < Fixture.defOrder.Count; i = i + 1) {
-            FixtureDef def = Fixture.Find(Fixture.defOrder[i]);
-            if (def.autouse) { Fixture.Create(Fixture.defOrder[i]); }
+        List<string> autoNames = new List<string>();
+        lock (Fixture.stateLock) {
+            Fixture.currentTest = testName != null ? testName : "";
+            for (int i = 0; i < Fixture.defOrder.Count; i = i + 1) {
+                string n = Fixture.defOrder[i];
+                FixtureDef def = null;
+                if (Fixture.defs.TryGetValue(n, out def) && def != null && def.autouse) {
+                    autoNames.Add(n);
+                }
+            }
+        }
+        for (int i = 0; i < autoNames.Count; i = i + 1) {
+            Fixture.Create(autoNames[i]);
         }
     }
 
@@ -123,81 +162,114 @@ public class Fixture {
     // 逆序拆毁全部存活实例（含模块作用域），定义保留。
     public static void Reset() {
         string err = Fixture.TeardownLive(true);
-        Fixture.created = 0;
+        lock (Fixture.stateLock) {
+            Fixture.created = 0;
+        }
         if (err != "") { Console.WriteLine("FAIL " + err); }
     }
 
     public static void Clear() {
         Fixture.Reset();
-        Fixture.defs.Clear();
-        Fixture.defOrder.Clear();
+        lock (Fixture.stateLock) {
+            Fixture.defs.Clear();
+            Fixture.defOrder.Clear();
+        }
     }
 
     private static string TeardownLive(bool includeModule) {
-        string err = "";
-        for (int i = Fixture.liveOrder.Count - 1; i >= 0; i = i - 1) {
-            string name = Fixture.liveOrder[i];
-            FixtureInstance inst = null;
-            bool hasInst = Fixture.live.TryGetValue(name, out inst);
-            if (!hasInst || inst == null) {
-                if (includeModule || !hasInst) {
-                    Fixture.liveOrder.RemoveAt(i);
-                    if (hasInst) { Fixture.live.Remove(name); }
+        List<FixtureInstance> toTeardown = new List<FixtureInstance>();
+        lock (Fixture.stateLock) {
+            for (int i = Fixture.liveOrder.Count - 1; i >= 0; i = i - 1) {
+                string name = Fixture.liveOrder[i];
+                FixtureInstance inst = null;
+                bool hasInst = Fixture.live.TryGetValue(name, out inst);
+                if (!hasInst || inst == null) {
+                    if (includeModule || !hasInst) {
+                        Fixture.liveOrder.RemoveAt(i);
+                        if (hasInst) { Fixture.live.Remove(name); }
+                    }
+                    continue;
                 }
-                continue;
+                if (!includeModule && inst.def.moduleScope) { continue; }
+                Fixture.liveOrder.RemoveAt(i);
+                Fixture.live.Remove(name);
+                toTeardown.Add(inst);
             }
-            if (!includeModule && inst.def.moduleScope) { continue; }
-            Fixture.liveOrder.RemoveAt(i);
-            Fixture.live.Remove(name);
-            err = Fixture.TeardownOne(inst, err);
+            Fixture.currentTest = "";
         }
-        Fixture.currentTest = "";
+        string err = "";
+        for (int i = 0; i < toTeardown.Count; i = i + 1) {
+            err = Fixture.TeardownOne(toTeardown[i], err);
+        }
         return err;
     }
 
-    private static object Create(string name) {
-        FixtureInstance existing = null;
-        if (Fixture.live.TryGetValue(name, out existing) && existing != null) {
-            return existing.value;
+    private static FixtureInstance Create(string name) {
+        FixtureDef def = null;
+        List<string> depSnapshot = null;
+        lock (Fixture.stateLock) {
+            FixtureInstance existing = null;
+            if (Fixture.live.TryGetValue(name, out existing) && existing != null) {
+                return existing;
+            }
+            def = Fixture.FindLocked(name);
+            HashSet<string> visited = new HashSet<string>();
+            if (Fixture.ReachesLocked(name, name, visited, 0)) {
+                throw new FixtureException("fixture 依赖成环：" + name);
+            }
+            if (def.deps != null && def.deps.Count > 0) {
+                depSnapshot = new List<string>(def.deps.Count);
+                for (int i = 0; i < def.deps.Count; i = i + 1) {
+                    depSnapshot.Add(def.deps[i]);
+                }
+            }
         }
-        FixtureDef def = Fixture.Find(name);
-        HashSet<string> visited = new HashSet<string>();
-        if (Fixture.Reaches(name, name, visited, 0)) {
-            throw new FixtureException("fixture 依赖成环：" + name);
+        if (depSnapshot != null) {
+            for (int i = 0; i < depSnapshot.Count; i = i + 1) {
+                Fixture.Create(depSnapshot[i]);
+            }
         }
-        for (int i = 0; i < def.deps.Count; i = i + 1) {
-            Fixture.Create(def.deps[i]);
-        }
+        // 在锁外执行用户 factory，避免 factory 内部调用 Fixture.Get 触发非可重入锁死锁。
         object value = def.factory();
-        if (def.typeName == "" && value != null && value is string) {
-            // 字符串在 object 槽里没有分配点元数据，需显式打标签供 Get<string> 校验。
-            def.typeName = "string";
+        FixtureInstance raced = null;
+        lock (Fixture.stateLock) {
+            if (Fixture.live.TryGetValue(name, out raced) && raced != null) {
+                return raced;
+            }
+            if (def.typeName == "" && value != null && value is string) {
+                // 字符串在 object 槽里没有分配点元数据，需显式打标签供 Get<string> 校验。
+                def.typeName = "string";
+            }
+            FixtureInstance made = new FixtureInstance(def, value);
+            Fixture.live[name] = made;
+            Fixture.liveOrder.Add(name);
+            Fixture.created = Fixture.created + 1;
+            return made;
         }
-        FixtureInstance made = new FixtureInstance(def, value);
-        Fixture.live[name] = made;
-        Fixture.liveOrder.Add(name);
-        Fixture.created = Fixture.created + 1;
-        return value;
     }
 
-    // 纯读图判环（visited 避免菱形 DAG 指数退化）。
-    private static bool Reaches(string from, string target, HashSet<string> visited, int depth) {
+    // 纯读图判环（调用方已持 stateLock；visited 避免菱形 DAG 指数退化）。
+    private static bool ReachesLocked(string from, string target, HashSet<string> visited, int depth) {
         if (depth > 256) { return true; }
         if (!visited.Add(from)) { return false; }
-        FixtureDef def;
+        FixtureDef def = null;
         if (!Fixture.defs.TryGetValue(from, out def) || def == null) { return false; }
         for (int i = 0; i < def.deps.Count; i = i + 1) {
             string dep = def.deps[i];
             if (dep == target) { return true; }
-            if (Fixture.Reaches(dep, target, visited, depth + 1)) { return true; }
+            if (Fixture.ReachesLocked(dep, target, visited, depth + 1)) { return true; }
         }
         return false;
     }
 
     private static string TeardownOne(FixtureInstance inst, string err) {
-        if (inst.def.teardown == null) { return err; }
+        FixtureTeardown td = null;
+        lock (Fixture.stateLock) {
+            td = inst.def.teardown;
+        }
+        if (td == null) { return err; }
         try {
-            inst.def.teardown(inst.value);
+            td(inst.value);
         } catch (Exception e) {
             if (err == "") {
                 err = "fixture teardown '" + inst.def.name + "': "
@@ -209,11 +281,11 @@ public class Fixture {
         return err;
     }
 
-    private static FixtureDef Find(string name) {
+    private static FixtureDef FindLocked(string name) {
         if (name == null || name == "") {
             throw new FixtureException("fixture 名字不能为空");
         }
-        FixtureDef def;
+        FixtureDef def = null;
         if (!Fixture.defs.TryGetValue(name, out def) || def == null) {
             throw new FixtureException("fixture '" + name + "' 未注册");
         }
@@ -221,11 +293,14 @@ public class Fixture {
     }
 
     private static FixtureInstance Require(string name) {
-        Fixture.Find(name);
-        if (!Fixture.live.ContainsKey(name)) {
-            Fixture.Create(name);
+        lock (Fixture.stateLock) {
+            Fixture.FindLocked(name);
+            FixtureInstance hit = null;
+            if (Fixture.live.TryGetValue(name, out hit) && hit != null) {
+                return hit;
+            }
         }
-        FixtureInstance inst = Fixture.live[name];
+        FixtureInstance inst = Fixture.Create(name);
         if (inst == null) {
             throw new FixtureException("fixture '" + name + "' 创建失败");
         }
