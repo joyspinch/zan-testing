@@ -143,9 +143,11 @@ public class Fixture {
             Fixture.currentTest = testName != null ? testName : "";
             for (int i = 0; i < Fixture.defOrder.Count; i = i + 1) {
                 string n = Fixture.defOrder[i];
-                FixtureDef def = null;
-                if (Fixture.defs.TryGetValue(n, out def) && def != null && def.autouse) {
-                    autoNames.Add(n);
+                if (Fixture.defs.ContainsKey(n)) {
+                    FixtureDef def = Fixture.defs[n];
+                    if (def != null && def.autouse) {
+                        autoNames.Add(n);
+                    }
                 }
             }
         }
@@ -181,12 +183,16 @@ public class Fixture {
         lock (Fixture.stateLock) {
             for (int i = Fixture.liveOrder.Count - 1; i >= 0; i = i - 1) {
                 string name = Fixture.liveOrder[i];
-                FixtureInstance inst = null;
-                bool hasInst = Fixture.live.TryGetValue(name, out inst);
-                if (!hasInst || inst == null) {
-                    if (includeModule || !hasInst) {
+                bool hasInst = Fixture.live.ContainsKey(name);
+                if (!hasInst) {
+                    Fixture.liveOrder.RemoveAt(i);
+                    continue;
+                }
+                FixtureInstance inst = Fixture.live[name];
+                if (inst == null) {
+                    if (includeModule) {
                         Fixture.liveOrder.RemoveAt(i);
-                        if (hasInst) { Fixture.live.Remove(name); }
+                        Fixture.live.Remove(name);
                     }
                     continue;
                 }
@@ -205,23 +211,25 @@ public class Fixture {
     }
 
     private static FixtureInstance Create(string name) {
-        FixtureDef def = null;
-        List<string> depSnapshot = null;
+        FixtureDef? def = null;
+        List<string>? depSnapshot = null;
         lock (Fixture.stateLock) {
-            FixtureInstance existing = null;
-            if (Fixture.live.TryGetValue(name, out existing) && existing != null) {
-                return existing;
+            if (Fixture.live.ContainsKey(name)) {
+                FixtureInstance existing = Fixture.live[name];
+                if (existing != null) { return existing; }
             }
-            def = Fixture.FindLocked(name);
+            FixtureDef found = Fixture.FindLocked(name);
+            def = found;
             HashSet<string> visited = new HashSet<string>();
             if (Fixture.ReachesLocked(name, name, visited, 0)) {
                 throw new FixtureException("fixture 依赖成环：" + name);
             }
-            if (def.deps != null && def.deps.Count > 0) {
-                depSnapshot = new List<string>(def.deps.Count);
-                for (int i = 0; i < def.deps.Count; i = i + 1) {
-                    depSnapshot.Add(def.deps[i]);
+            if (found.deps != null && found.deps.Count > 0) {
+                List<string> snap = new List<string>(found.deps.Count);
+                for (int i = 0; i < found.deps.Count; i = i + 1) {
+                    snap.Add(found.deps[i]);
                 }
+                depSnapshot = snap;
             }
         }
         if (depSnapshot != null) {
@@ -229,12 +237,15 @@ public class Fixture {
                 Fixture.Create(depSnapshot[i]);
             }
         }
+        if (def == null) {
+            throw new FixtureException("fixture '" + name + "' 未注册");
+        }
         // 在锁外执行用户 factory，避免 factory 内部调用 Fixture.Get 触发非可重入锁死锁。
         object value = def.factory();
-        FixtureInstance raced = null;
         lock (Fixture.stateLock) {
-            if (Fixture.live.TryGetValue(name, out raced) && raced != null) {
-                return raced;
+            if (Fixture.live.ContainsKey(name)) {
+                FixtureInstance raced = Fixture.live[name];
+                if (raced != null) { return raced; }
             }
             if (def.typeName == "" && value != null && value is string) {
                 // 字符串在 object 槽里没有分配点元数据，需显式打标签供 Get<string> 校验。
@@ -252,8 +263,9 @@ public class Fixture {
     private static bool ReachesLocked(string from, string target, HashSet<string> visited, int depth) {
         if (depth > 256) { return true; }
         if (!visited.Add(from)) { return false; }
-        FixtureDef def = null;
-        if (!Fixture.defs.TryGetValue(from, out def) || def == null) { return false; }
+        if (!Fixture.defs.ContainsKey(from)) { return false; }
+        FixtureDef def = Fixture.defs[from];
+        if (def == null) { return false; }
         for (int i = 0; i < def.deps.Count; i = i + 1) {
             string dep = def.deps[i];
             if (dep == target) { return true; }
@@ -263,7 +275,7 @@ public class Fixture {
     }
 
     private static string TeardownOne(FixtureInstance inst, string err) {
-        FixtureTeardown td = null;
+        FixtureTeardown? td = null;
         lock (Fixture.stateLock) {
             td = inst.def.teardown;
         }
@@ -285,8 +297,11 @@ public class Fixture {
         if (name == null || name == "") {
             throw new FixtureException("fixture 名字不能为空");
         }
-        FixtureDef def = null;
-        if (!Fixture.defs.TryGetValue(name, out def) || def == null) {
+        if (!Fixture.defs.ContainsKey(name)) {
+            throw new FixtureException("fixture '" + name + "' 未注册");
+        }
+        FixtureDef def = Fixture.defs[name];
+        if (def == null) {
             throw new FixtureException("fixture '" + name + "' 未注册");
         }
         return def;
@@ -295,9 +310,9 @@ public class Fixture {
     private static FixtureInstance Require(string name) {
         lock (Fixture.stateLock) {
             Fixture.FindLocked(name);
-            FixtureInstance hit = null;
-            if (Fixture.live.TryGetValue(name, out hit) && hit != null) {
-                return hit;
+            if (Fixture.live.ContainsKey(name)) {
+                FixtureInstance hit = Fixture.live[name];
+                if (hit != null) { return hit; }
             }
         }
         FixtureInstance inst = Fixture.Create(name);

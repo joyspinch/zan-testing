@@ -31,8 +31,8 @@ public class Test {
     public static long slowUs = 0;
     // 当前分组前缀，Group("cache") 后用例名成 "cache.<name>"。
     public static string group = "";
-    public static TestBody setup;
-    public static TestBody teardown;
+    public static TestBody? setup;
+    public static TestBody? teardown;
     public static List<TestResult> results = new List<TestResult>();
 
     // 清空全部状态（同一进程里多轮跑用）。模块作用域的 fixture 也在这一轮
@@ -81,9 +81,9 @@ public class Test {
     }
 
     // 跑一个用例（名字已经是全名，参数化用例走这里）。
-    private static void RunCase(string full, TestBody body) {
-        TestBody setupFn = null;
-        TestBody teardownFn = null;
+    private static void RunCase(string full, TestBody? body) {
+        TestBody? setupFn = null;
+        TestBody? teardownFn = null;
         lock (Test.stateLock) {
             Test.total = Test.total + 1;
             setupFn = Test.setup;
@@ -164,7 +164,7 @@ public class Test {
         string full = Test.FullName(name);
         foreach (int v in values) {
             int cur = v;
-            TestBody tb = body == null ? null : () => { body(cur); };
+            TestBody? tb = body == null ? null : () => { body(cur); };
             Test.RunCase(full + "[" + Convert.ToString(cur) + "]", tb);
         }
     }
@@ -175,7 +175,7 @@ public class Test {
         string full = Test.FullName(name);
         foreach (string v in values) {
             string cur = v;
-            TestBody tb = body == null ? null : () => { body(cur); };
+            TestBody? tb = body == null ? null : () => { body(cur); };
             Test.RunCase(full + "[" + Test.SafeLabel(cur) + "]", tb);
         }
     }
@@ -186,7 +186,7 @@ public class Test {
         string full = Test.FullName(name);
         foreach (double v in values) {
             double cur = v;
-            TestBody tb = body == null ? null : () => { body(cur); };
+            TestBody? tb = body == null ? null : () => { body(cur); };
             Test.RunCase(full + "[" + Convert.ToString(cur) + "]", tb);
         }
     }
@@ -197,7 +197,7 @@ public class Test {
         string full = Test.FullName(name);
         foreach (bool v in values) {
             bool cur = v;
-            TestBody tb = body == null ? null : () => { body(cur); };
+            TestBody? tb = body == null ? null : () => { body(cur); };
             Test.RunCase(full + "[" + Convert.ToString(cur) + "]", tb);
         }
     }
@@ -211,7 +211,7 @@ public class Test {
             foreach (int b in second) {
                 int x = a;
                 int y = b;
-                TestBody tb = body == null ? null : () => { body(x, y); };
+                TestBody? tb = body == null ? null : () => { body(x, y); };
                 Test.RunCase(full + "[" + Convert.ToString(x) + "," + Convert.ToString(y) + "]", tb);
             }
         }

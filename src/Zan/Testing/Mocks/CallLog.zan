@@ -55,7 +55,7 @@ public class CallLog {
     }
 
     // 第 index 次调用（越界返回 null）。
-    public CallRecord At(int index) {
+    public CallRecord? At(int index) {
         if (index < 0 || index >= this.records.Count) { return null; }
         return this.records[index];
     }
@@ -71,7 +71,7 @@ public class CallLog {
     }
 
     // 某方法的最后一次调用（没有则返回 null）。
-    public CallRecord LastOf(string method) {
+    public CallRecord? LastOf(string method) {
         string m = method == null ? "" : method;
         for (int i = this.records.Count - 1; i >= 0; i = i - 1) {
             if (this.records[i].method == m) { return this.records[i]; }
@@ -93,7 +93,7 @@ public class CallLog {
     // 校验：某方法以匹配参数被调用了期望的次数。
     //
     // matchers 为 null 表示**不检查参数**（只数次数）。
-    public bool Verify(string method, List<ArgMatcher> matchers, Times times) {
+    public bool Verify(string method, List<ArgMatcher>? matchers, Times times) {
         string m = method == null ? "" : method;
         if (times == null) { times = Times.AtLeast(1); }
         int matched = 0;
