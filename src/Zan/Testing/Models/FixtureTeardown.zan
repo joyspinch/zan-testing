@@ -1,0 +1,4 @@
+
+namespace Zan.Testing;
+
+public delegate void FixtureTeardown(object value);
